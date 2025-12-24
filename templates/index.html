@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama 聊天机器人</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .message-container {
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+        .message-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .message-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .message-container::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+        .message-container::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .typing-indicator span {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #6366f1;
+            animation: typing 1.4s infinite ease-in-out;
+        }
+        .typing-indicator span:nth-child(1) {
+            animation-delay: -0.32s;
+        }
+        .typing-indicator span:nth-child(2) {
+            animation-delay: -0.16s;
+        }
+        @keyframes typing {
+            0%, 80%, 100% {
+                transform: scale(0.8);
+                opacity: 0.5;
+            }
+            40% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="max-w-4xl mx-auto px-4 py-8">
+        <div class="bg-white rounded-lg shadow-lg overflow-hidden">
+            <!-- 头部 -->
+            <div class="bg-gradient-to-r from-blue-500 to-purple-600 p-6">
+                <h1 class="text-2xl font-bold text-white flex items-center gap-3">
+                    <i class="fas fa-robot"></i>
+                    Ollama 聊天机器人
+                </h1>
+                <p class="text-blue-100 mt-1">基于 Llama 3.1 的智能聊天助手</p>
+            </div>
+
+            <!-- 聊天容器 -->
+            <div class="p-6">
+                <div class="message-container bg-gray-50 rounded-lg p-4 mb-6">
+                    <div id="chat-messages">
+                        <!-- 消息将在这里动态添加 -->
+                    </div>
+                </div>
+
+                <!-- 输入区域 -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <textarea
+                        id="message-input"
+                        class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        placeholder="输入您的消息..."
+                        rows="3"
+                    ></textarea>
+                    <button
+                        id="send-button"
+                        class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 flex items-center justify-center gap-2"
+                    >
+                        <i class="fas fa-paper-plane"></i>
+                        发送
+                    </button>
+                </div>
+
+                <!-- 状态信息 -->
+                <div class="mt-3 text-sm text-gray-500">
+                    <span id="status">已连接</span>
+                    <span id="typing-indicator" class="typing-indicator hidden ml-2">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- 底部信息 -->
+            <div class="bg-gray-50 p-4 text-center text-sm text-gray-500">
+                <p>基于 Ollama 和 Llama 3.1 构建</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', path='js/app.js') }}"></script>
+</body>
+</html>

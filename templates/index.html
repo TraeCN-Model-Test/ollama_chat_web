@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama 聊天机器人</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+        
+        .message-container {
+            max-height: calc(100vh - 200px);
+        }
+        
+        .message-bubble {
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+        
+        .user-message {
+            background: linear-gradient(135deg, #4F46E5 0%, #4338CA 100%);
+        }
+        
+        .assistant-message {
+            background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+        }
+        
+        .typing-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4F46E5;
+            animation: typing 1.4s infinite;
+        }
+        
+        .typing-dot:nth-child(1) {
+            animation-delay: 0.2s;
+        }
+        
+        .typing-dot:nth-child(2) {
+            animation-delay: 0.4s;
+        }
+        
+        .typing-dot:nth-child(3) {
+            animation-delay: 0.6s;
+        }
+        
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+                opacity: 0.5;
+            }
+            30% {
+                transform: translateY(-8px);
+                opacity: 1;
+            }
+        }
+        
+        .scroll-to-bottom-btn {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        
+        .scroll-to-bottom-btn.hidden {
+            opacity: 0;
+            transform: translateY(20px);
+            pointer-events: none;
+        }
+        
+        .model-selector {
+            position: relative;
+        }
+        
+        .model-selector:hover .model-dropdown {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        
+        .model-dropdown {
+            position: absolute;
+            bottom: 100%;
+            right: 0;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.3s ease;
+            z-index: 100;
+        }
+        
+        .message-time {
+            font-size: 0.75rem;
+            opacity: 0.8;
+        }
+        
+        .message-status {
+            font-size: 0.75rem;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-7xl">
+        <!-- Header -->
+        <header class="bg-gray-800/50 backdrop-blur-sm rounded-2xl p-6 mb-6 shadow-lg">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-2xl flex items-center justify-center text-2xl font-bold">
+                        🤖
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white">Ollama 聊天机器人</h1>
+                        <p class="text-gray-400 text-sm">基于本地大语言模型的智能对话系统</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-3">
+                    <!-- Model Selector -->
+                    <div class="model-selector">
+                        <button id="model-select-btn" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-xl flex items-center gap-2 transition-all duration-200">
+                            <i class="fas fa-brain"></i>
+                            <span id="current-model">llama3.1:latest</span>
+                            <i class="fas fa-chevron-down ml-2 text-xs"></i>
+                        </button>
+                        
+                        <div class="model-dropdown bg-gray-800/90 backdrop-blur-sm rounded-xl shadow-2xl p-4 w-64">
+                            <h3 class="text-sm font-semibold text-gray-300 mb-3">选择模型</h3>
+                            <div class="space-y-2 max-h-80 overflow-y-auto">
+                                <div class="model-option flex items-center gap-3 p-3 rounded-xl bg-gray-700/50 hover:bg-gray-700 cursor-pointer transition-all duration-200" data-model="llama3.1:latest">
+                                    <i class="fas fa-brain text-purple-400"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">llama3.1:latest</div>
+                                        <div class="text-xs text-gray-400">Meta Llama 3.1</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Settings -->
+                    <button id="settings-btn" class="bg-gray-700 hover:bg-gray-600 text-white p-3 rounded-xl transition-all duration-200">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                    
+                    <!-- Clear Chat -->
+                    <button id="clear-chat-btn" class="bg-gray-700 hover:bg-gray-600 text-white p-3 rounded-xl transition-all duration-200">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+        
+        <!-- Chat Container -->
+        <div class="message-container bg-gray-800/50 backdrop-blur-sm rounded-2xl p-6 mb-6 shadow-lg overflow-y-auto flex flex-col gap-6" id="chat-container">
+            <!-- Welcome Message -->
+            <div class="assistant-message message-bubble rounded-2xl p-6 shadow-lg self-start">
+                <div class="flex items-start gap-4">
+                    <div class="w-10 h-10 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl flex items-center justify-center text-xl font-bold">
+                        🤖
+                    </div>
+                    <div class="flex-1">
+                        <p class="text-gray-100 mb-2">你好！我是基于 Ollama 的智能聊天机器人。有什么我可以帮助你的吗？</p>
+                        <div class="flex items-center gap-2 text-xs text-gray-400">
+                            <span class="message-time">刚刚</span>
+                            <span class="message-status"><i class="fas fa-check-double"></i></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Input Area -->
+        <div class="bg-gray-800/50 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+            <form id="chat-form" class="flex flex-col gap-4">
+                <textarea id="message-input" 
+                          class="bg-gray-700/50 border border-gray-600 rounded-xl p-4 text-gray-100 resize-none min-h-[100px] max-h-[200px] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200" 
+                          placeholder="输入你的问题..." 
+                          rows="3"></textarea>
+                
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <button type="button" id="send-image-btn" class="bg-gray-700 hover:bg-gray-600 text-white p-3 rounded-xl transition-all duration-200">
+                            <i class="fas fa-image"></i>
+                        </button>
+                        <button type="button" id="send-file-btn" class="bg-gray-700 hover:bg-gray-600 text-white p-3 rounded-xl transition-all duration-200">
+                            <i class="fas fa-file"></i>
+                        </button>
+                    </div>
+                    
+                    <button type="submit" id="send-btn" class="bg-gradient-to-br from-purple-500 to-pink-500 hover:shadow-lg hover:shadow-purple-500/50 text-white px-8 py-3 rounded-xl font-semibold transition-all duration-200 flex items-center gap-2">
+                        <i class="fas fa-paper-plane"></i>
+                        <span>发送</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+        
+        <!-- Scroll to Bottom Button -->
+        <button id="scroll-to-bottom-btn" class="scroll-to-bottom-btn fixed bottom-8 right-8 bg-gray-800/90 backdrop-blur-sm text-white p-3 rounded-xl shadow-lg transition-all duration-200 hidden">
+            <i class="fas fa-arrow-down"></i>
+        </button>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const chatContainer = document.getElementById('chat-container');
+            const messageInput = document.getElementById('message-input');
+            const chatForm = document.getElementById('chat-form');
+            const sendBtn = document.getElementById('send-btn');
+            const scrollToBottomBtn = document.getElementById('scroll-to-bottom-btn');
+            const modelSelectBtn = document.getElementById('model-select-btn');
+            const currentModelSpan = document.getElementById('current-model');
+            const clearChatBtn = document.getElementById('clear-chat-btn');
+            
+            let currentModel = 'llama3.1:latest';
+            let socket = null;
+            let isTyping = false;
+            let typingIndicator = null;
+            
+            // 初始化WebSocket连接
+            function initWebSocket() {
+                socket = new WebSocket(`ws://${window.location.host}/ws`);
+                
+                socket.onopen = function() {
+                    console.log('WebSocket连接已建立');
+                };
+                
+                socket.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.type === 'chunk') {
+                        if (!isTyping) {
+                            isTyping = true;
+                            addTypingIndicator();
+                        }
+                        
+                        // 更新回复
+                        updateAssistantMessage(data.content, data.done);
+                    } else if (data.type === 'error') {
+                        showError(data.message);
+                    }
+                };
+                
+                socket.onerror = function(error) {
+                    console.error('WebSocket错误:', error);
+                    showError('WebSocket连接错误，请检查网络连接。');
+                };
+                
+                socket.onclose = function() {
+                    console.log('WebSocket连接已关闭');
+                    // 尝试重连
+                    setTimeout(initWebSocket, 3000);
+                };
+            }
+            
+            // 加载聊天历史
+            function loadChatHistory() {
+                const history = localStorage.getItem('chatHistory');
+                if (history) {
+                    const messages = JSON.parse(history);
+                    messages.forEach(message => {
+                        addMessage(message.role, message.content, message.timestamp);
+                    });
+                }
+            }
+            
+            // 保存聊天历史
+            function saveChatHistory() {
+                const messages = [];
+                const messageElements = chatContainer.querySelectorAll('.message-bubble');
+                
+                messageElements.forEach(element => {
+                    const role = element.classList.contains('user-message') ? 'user' : 'assistant';
+                    const content = element.querySelector('p').textContent;
+                    const timestamp = element.querySelector('.message-time').textContent;
+                    
+                    messages.push({ role, content, timestamp });
+                });
+                
+                localStorage.setItem('chatHistory', JSON.stringify(messages));
+            }
+            
+            // 添加消息
+            function addMessage(role, content, timestamp) {
+                const messageBubble = document.createElement('div');
+                const isUser = role === 'user';
+                
+                messageBubble.className = `message-bubble rounded-2xl p-6 shadow-lg ${isUser ? 'user-message self-end' : 'assistant-message self-start'}`;
+                
+                messageBubble.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 ${isUser ? 'bg-gradient-to-br from-purple-500 to-pink-500' : 'bg-gradient-to-br from-green-500 to-emerald-500'} rounded-xl flex items-center justify-center text-xl font-bold">
+                            ${isUser ? '👤' : '🤖'}
+                        </div>
+                        <div class="flex-1">
+                            <p class="text-gray-100 mb-2">${content}</p>
+                            <div class="flex items-center gap-2 text-xs text-gray-400">
+                                <span class="message-time">${timestamp}</span>
+                                <span class="message-status"><i class="fas fa-check-double"></i></span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                chatContainer.appendChild(messageBubble);
+                scrollToBottom();
+            }
+            
+            // 添加打字指示器
+            function addTypingIndicator() {
+                typingIndicator = document.createElement('div');
+                typingIndicator.className = 'assistant-message message-bubble rounded-2xl p-6 shadow-lg self-start';
+                
+                typingIndicator.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl flex items-center justify-center text-xl font-bold">
+                            🤖
+                        </div>
+                        <div class="flex-1">
+                            <div class="typing-indicator">
+                                <div class="typing-dot"></div>
+                                <div class="typing-dot"></div>
+                                <div class="typing-dot"></div>
+                            </div>
+                            <div class="flex items-center gap-2 text-xs text-gray-400 mt-2">
+                                <span class="message-time">正在输入</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                chatContainer.appendChild(typingIndicator);
+                scrollToBottom();
+            }
+            
+            // 更新助手消息
+            function updateAssistantMessage(content, done) {
+                if (!typingIndicator) {
+                    addTypingIndicator();
+                }
+                
+                // 移除打字指示器
+                typingIndicator.remove();
+                
+                // 查找或创建助手消息元素
+                let assistantMessage = chatContainer.lastElementChild;
+                if (!assistantMessage || !assistantMessage.classList.contains('assistant-message')) {
+                    // 创建新的助手消息
+                    addMessage('assistant', content, '刚刚');
+                } else {
+                    // 更新现有消息内容
+                    const messageContent = assistantMessage.querySelector('p');
+                    messageContent.textContent = content;
+                }
+                
+                // 如果完成，保存历史记录
+                if (done) {
+                    saveChatHistory();
+                    isTyping = false;
+                    typingIndicator = null;
+                }
+                
+                scrollToBottom();
+            }
+            
+            // 显示错误消息
+            function showError(message) {
+                const errorBubble = document.createElement('div');
+                errorBubble.className = 'message-bubble rounded-2xl p-6 shadow-lg bg-red-600/20 border border-red-500/30 self-center';
+                
+                errorBubble.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <div class="w-10 h-10 bg-gradient-to-br from-red-500 to-pink-500 rounded-xl flex items-center justify-center text-xl font-bold">
+                            ❌
+                        </div>
+                        <div class="flex-1">
+                            <p class="text-red-400 mb-2">${message}</p>
+                            <div class="flex items-center gap-2 text-xs text-gray-400">
+                                <span class="message-time">刚刚</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                chatContainer.appendChild(errorBubble);
+                scrollToBottom();
+            }
+            
+            // 滚动到底部
+            function scrollToBottom() {
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+            
+            // 检查滚动位置
+            function checkScrollPosition() {
+                const isAtBottom = chatContainer.scrollHeight - chatContainer.scrollTop <= chatContainer.clientHeight + 100;
+                scrollToBottomBtn.classList.toggle('hidden', isAtBottom);
+            }
+            
+            // 获取当前时间
+            function getCurrentTime() {
+                const now = new Date();
+                return now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+            }
+            
+            // 发送消息
+            function sendMessage() {
+                const message = messageInput.value.trim();
+                if (!message) return;
+                
+                // 添加用户消息
+                addMessage('user', message, getCurrentTime());
+                
+                // 清空输入框
+                messageInput.value = '';
+                
+                // 保存历史记录
+                saveChatHistory();
+                
+                // 准备聊天历史
+                const chatHistory = [];
+                const messageElements = chatContainer.querySelectorAll('.message-bubble');
+                
+                messageElements.forEach(element => {
+                    const role = element.classList.contains('user-message') ? 'user' : 'assistant';
+                    const content = element.querySelector('p').textContent;
+                    const timestamp = element.querySelector('.message-time').textContent;
+                    
+                    chatHistory.push({ role, content, timestamp });
+                });
+                
+                // 确保WebSocket连接已建立
+                if (!socket || socket.readyState !== WebSocket.OPEN) {
+                    showError('WebSocket连接未建立，请稍后重试。');
+                    return;
+                }
+                
+                // 通过WebSocket发送消息
+                try {
+                    const request = {
+                        message: message,
+                        model: currentModel,
+                        chat_history: chatHistory
+                    };
+                    socket.send(JSON.stringify(request));
+                } catch (error) {
+                    console.error('发送消息失败:', error);
+                    showError('发送消息失败，请稍后重试。');
+                }
+            }
+            
+            // 清除聊天
+            function clearChat() {
+                if (confirm('确定要清除所有聊天记录吗？')) {
+                    chatContainer.innerHTML = '';
+                    addMessage('assistant', '你好！我是基于 Ollama 的智能聊天机器人。有什么我可以帮助你的吗？', '刚刚');
+                    localStorage.removeItem('chatHistory');
+                }
+            }
+            
+            // 事件监听
+            chatForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                sendMessage();
+            });
+            
+            messageInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+            
+            chatContainer.addEventListener('scroll', checkScrollPosition);
+            
+            scrollToBottomBtn.addEventListener('click', scrollToBottom);
+            
+            clearChatBtn.addEventListener('click', clearChat);
+            
+            // 模型选择
+            document.querySelectorAll('.model-option').forEach(option => {
+                option.addEventListener('click', function() {
+                    currentModel = this.dataset.model;
+                    currentModelSpan.textContent = currentModel;
+                });
+            });
+            
+            // 初始化
+            initWebSocket();
+            loadChatHistory();
+        });
+    </script>
+</body>
+</html>
